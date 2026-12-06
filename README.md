@@ -8,10 +8,9 @@ This repository contains the software stack for running AMIGO on ROS2 Humble. Th
 
 ### Hardware (current reference build)
 
-- Jetson AGX Orin (JetPack 6.1) or Ubuntu 22.04 x86_64
+- Jetson AGX Orin or Thor (JetPack 6.1) or Ubuntu 22.04 x86_64
 - Unitree Go2
 - ZED X Mini (primary camera) or Intel RealSense D435i/D455 (alternate)
-- RPLiDAR A3 (or compatible RPLiDAR)
 - GPS receiver (u-blox ZED-F9R tested)
 - Network access for package installs
 
@@ -73,13 +72,13 @@ sudo ldconfig
 
 ### Install Unitree Go2 SDK as a binary package
 
-#### 1. Download Source [here](https://github.com/unitreerobotics/unitree_sdk2)
+1. Download Source [here](https://github.com/unitreerobotics/unitree_sdk2)
 
-#### 2. Clone into home directory and rename to ~/unitree_sdk2-main
+2. Clone into home directory and rename to ~/unitree_sdk2-main
 
 ##### There are steps to install the sdk in /opt. Follow the steps on their docs
 
-#### 3. Steps on the Unitree SDK Repo
+3. Steps on the Unitree SDK Repo
 ```bash
 sudo apt-get update
 sudo apt-get install -y cmake g++ build-essential libyaml-cpp-dev libeigen3-dev libboost-all-dev libfmt-dev
@@ -108,29 +107,38 @@ cmake ..
 sudo make install
 ```
 
-### Test SDK
+### Install Go2 SDK [here](https://github.com/abizovnuralem/go2_ros2_sdk)
 
-#### Add URI
+1. Create a new workspace and virtual environment of the same name (I did go2_ros_sdk)
+
+2. Add URI
 
 ```bash
+sudo nmcli con add type ethernet ifname <your ethernet interface> con-name go2 ipv4.method manual ipv4.addresses 192.168.123.99/<port number>
 sudo nmcli con up go2
-sudo nmcli con add type ethernet ifname enP2p1s0 con-name go2 ipv4.method manual ipv4.addresses 192.168.123.99/24
 ```
 
-#### Delete URI
+To obtain network interface and port number, do this
+
+```bash
+ifconfig
+ip -br addr show end0
+```
+
+Delete URI if needed
 
 ```bash
 sudo nmcli con delete <URI>
 ```
 
-#### Set environment variables
+3. Set environment variables
 
 ```bash
 export CONN_TYPE=cyclonedds ROBOT_IP=192.168.123.161 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 
 export CYCLONEDDS_URI='<CycloneDDS><Domain><General><Interfaces><NetworkInterface name="enP2p1s0" priority="default" multicast="default"/></Interfaces></General></Domain></CycloneDDS>'
 ```
-#### Verify the CycloneDDS URI
+4. Verify the CycloneDDS URI
 
 ```bash
 nmcli -t -f NAME,UUID con show | grep go2
