@@ -1,8 +1,23 @@
 /**:
   ros__parameters:
     general:
+      grab_resolution: 'HD720'
+      # zed2i.yaml defaults to 60 Hz. With NEURAL depth + object detection + pos
+      # tracking the grab loop can't hold 60 and drops frames, which makes Isaac VSLAM
+      # warn "Delta between current and previous frame ... above threshold". 30 Hz is
+      # steady and is what cuVSLAM is tuned for.
+      grab_frame_rate: 30
+      pub_frame_rate: 30.0
       pub_resolution: 'NATIVE'
       pub_downscale_factor: 1.0
+
+    video:
+      # Isaac visual SLAM (mapping_base.launch.py) needs rectified gray left/right images.
+      publish_left_right: true
+      publish_gray: true
+
+    depth:
+      depth_stabilization: 0   # 0 = disabled
 
     object_detection:
       od_enabled: true

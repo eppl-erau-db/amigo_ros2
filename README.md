@@ -8,10 +8,9 @@ This repository contains the software stack for running AMIGO on ROS2 Humble. Th
 
 ### Hardware (current reference build)
 
-- Jetson AGX Orin (JetPack 6.1) or Ubuntu 22.04 x86_64
+- Jetson AGX Orin or Thor (JetPack 6.1) or Ubuntu 22.04 x86_64
 - Unitree Go2
 - ZED X Mini (primary camera) or Intel RealSense D435i/D455 (alternate)
-- RPLiDAR A3 (or compatible RPLiDAR)
 - GPS receiver (u-blox ZED-F9R tested)
 - Network access for package installs
 
@@ -38,6 +37,11 @@ git clone --recurse-submodules https://github.com/eppl-erau-db/amigo_ros2.git
 cd amigo_ros2
 git submodule update --init --recursive
 ```
+### Set up Virtual Environment for Go2 SDK 
+#### The SDK referenced at the bottom contains dependencies that you wouldn't want system-wide
+
+```bash
+```
 
 ### Install dependencies
 
@@ -47,15 +51,115 @@ rosdep update
 rosdep install --from-paths src --ignore-src -r -y
 ```
 
+### Install ONNX Runtime
+#### (This is necessary for audio_utils)
+
+```bash
+cd /tmp
+wget https://github.com/microsoft/onnxruntime/releases/download/v1.15.1/onnxruntime-linux-aarch64-1.15.1.tgz
+tar xf onnxruntime-linux-aarch64-1.15.1.tgz
+cd onnxruntime-linux-aarch64-1.15.1
+
+sudo cp lib/libonnxruntime.so.1.15.1 /usr/local/lib/
+sudo ln -sf libonnxruntime.so.1.15.1 /usr/local/lib/libonnxruntime.so
+sudo mkdir -p /usr/local/include/onnxruntime/core/session
+sudo cp include/* /usr/local/include/onnxruntime/
+sudo cp include/* /usr/local/include/onnxruntime/core/session/
+sudo ldconfig
+```
+
+### Setup Unitree Go2 SDK and ethernet connection using [this guide](https://support.unitree.com/home/en/developer/ROS2_service)
+
+### Install Unitree Go2 SDK as a binary package
+
+1. Download Source [here](https://github.com/unitreerobotics/unitree_sdk2)
+
+2. Clone into home directory and rename to ~/unitree_sdk2-main
+
+##### There are steps to install the sdk in /opt. Follow the steps on their docs
+
+3. Steps on the Unitree SDK Repo
+```bash
+sudo apt-get update
+sudo apt-get install -y cmake g++ build-essential libyaml-cpp-dev libeigen3-dev libboost-all-dev libfmt-dev
+
+cd ~/unitree_sdk2-main/
+mkdir build
+cd build
+cmake ..
+sudo make install
+```
+
+#### 3. Install Deps
+
+```bash
+sudo apt-get update
+sudo apt-get install -y cmake g++ build-essential libyaml-cpp-dev libeigen3-dev libboost-all-dev libfmt-dev
+```
+
+#### 4. Build as a Binary Package
+
+```bash
+cd ~/unitree_sdk2-main/
+mkdir build
+cd build
+cmake ..
+sudo make install
+```
+
+### Install Go2 SDK [here](https://github.com/abizovnuralem/go2_ros2_sdk)
+
+1. Create a new workspace and virtual environment of the same name (I did go2_ros_sdk)
+
+2. Add URI
+
+```bash
+sudo nmcli con add type ethernet ifname <your ethernet interface> con-name go2 ipv4.method manual ipv4.addresses 192.168.123.99/<port number>
+sudo nmcli con up go2
+```
+
+To obtain network interface and port number, do this
+
+```bash
+ifconfig
+ip -br addr show end0
+```
+
+Delete URI if needed
+
+```bash
+sudo nmcli con delete <URI>
+```
+
+3. Set environment variables
+
+```bash
+export CONN_TYPE=cyclonedds ROBOT_IP=192.168.123.161 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+
+export CYCLONEDDS_URI='<CycloneDDS><Domain><General><Interfaces><NetworkInterface name="enP2p1s0" priority="default" multicast="default"/></Interfaces></General></Domain></CycloneDDS>'
+```
+4. Verify the CycloneDDS URI
+
+```bash
+nmcli -t -f NAME,UUID con show | grep go2
+ip -br addr show enP2p1s0; nmcli -t -f NAME,DEVICE,STATE con show | grep -i -E "go2|enP2p1s0"; ping -c 3 -W 1 -I enP2p1s0 192.168.123.161 2>&1 | tail -3
+```
+
 ### ZED SDK (if using ZED)
 
 Install the Stereolabs ZED SDK before building so `zed-ros2-wrapper` can compile. Follow the Stereolabs installation guide for your platform.
 
-### Build the workspace
+### Build the workspace 
+#### If using ZED SDK 
 
 ```bash
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install
+```
+
+#### If not using ZED SDK
+```bash
+colcon build --symlink-install --colcon-ignore-regex ".*zed_" 
 ```
 
 ### Source the environment
