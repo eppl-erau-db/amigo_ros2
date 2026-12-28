@@ -6,13 +6,28 @@ AMIGO (Autonomous Machine for Inspecting Gas and Operations) is a ROS2 Humble-ba
 
 This repository contains the software stack for running AMIGO on ROS2 Humble. The current primary camera is a ZED X Mini, but the launch files and URDF can be adapted for Intel RealSense cameras if desired.
 
+## Org Chart
+
+![Org Chart](./OrgChartAMIGO.png)
+
+### Navigation Architecture
+
+- Indoor localization is done with an EKF to fuse cuVSLAM and SLAM Toolbox and publish a map->odom and map->base_footprint tf indoors. 
+- Outdoor localization is done with cross-view localization.
+- Navigation is doen with a frontier explorer algorithm on top of Nav2. These approaches allow plug and play implementation of specific explorers, planners, and controllers.
+
+![System Architecture](./AMIGO_SysArch.jpg)
+
 ### Hardware (current reference build)
 
-- Jetson AGX Orin or Thor (JetPack 6.1) or Ubuntu 22.04 x86_64
+- Jetson AGX Orin or Thor (JetPack 6.1) or Ubuntu 24.04 x86_64
 - Unitree Go2
-- ZED X Mini (primary camera) or Intel RealSense D435i/D455 (alternate)
+- RPLiDAR
+- ZED 2i (primary camera) or Intel RealSense D435i/D455 (alternate)
+- Yahboom 10-axis IMU
 - GPS receiver (u-blox ZED-F9R tested)
-- Network access for package installs
+- Network access for package installation
+- reSpeaker USB 4-Mic Array XVF3000 v2.0
 
 ### Workspace layout
 
@@ -24,9 +39,9 @@ This repository contains the software stack for running AMIGO on ROS2 Humble. Th
 
 ## Setup
 
-### Install ROS2 Humble
+### Install ROS2 Jazzy
 
-Follow the official ROS2 Humble install guide for Ubuntu 22.04. For Jetson, ensure JetPack 6.1 is installed first.
+Follow the official ROS2 Humble install guide for Ubuntu 24.04. For Jetson, ensure JetPack 6.1 is installed first.
 
 ### Clone the repository
 
@@ -51,7 +66,27 @@ rosdep update
 rosdep install --from-paths src --ignore-src -r -y
 ```
 
-### Install ONNX Runtime
+### Install IMU deps
+```
+mkdir WitImu_ws
+cd WitImu_ws
+mkdir src
+```
+In the ![repo](https://github.com/YahboomTechnology/10-axis_IMU_Module/blob/main/) Download the wit_ros2_imu zip file from the Google Drive and extract it into the src directory.
+
+```
+echo "source ~/WitImu_ws/install/setup.bash" >> ~/.bashrc
+source ~/.bashrc
+```
+Bind serial port
+
+```
+cd ~/WitImu_ws/src/wit_ros_imu
+sudo chmod 777 bind_usb.sh
+sudo sh bind_usb.sh
+```
+
+<!-- ### Install ONNX Runtime
 #### (This is necessary for audio_utils)
 
 ```bash
@@ -66,7 +101,7 @@ sudo mkdir -p /usr/local/include/onnxruntime/core/session
 sudo cp include/* /usr/local/include/onnxruntime/
 sudo cp include/* /usr/local/include/onnxruntime/core/session/
 sudo ldconfig
-```
+``` -->
 
 ### Setup Unitree Go2 SDK and ethernet connection using [this guide](https://support.unitree.com/home/en/developer/ROS2_service)
 
