@@ -1,73 +1,51 @@
-### Local (odom-frame) EKF for Go2 + ZED/cuVSLAM ###
-#
-# TF ownership (exactly ONE publisher per transform):
-#   map  -> odom           : isaac_ros_visual_slam (publish_map_to_odom_tf: True)
-#                            -- or AMCL / ZED SDK if you switch global localizer;
-#                            whichever you pick, turn the others' map->odom OFF.
-#   odom -> base_footprint : THIS EKF
-#   base_footprint -> base_link : base_to_base_tf
-#
-# There is intentionally NO map-frame EKF here. The previous ekf_filter_node_map
-# only fused continuous sources (no GPS / AMCL / SLAM pose), so it added nothing,
-# and if launched it would fight VSLAM over map->odom. Add a map EKF back only when
-# you have a real global source to fuse (e.g. GPS via navsat_transform -- see ekf.yaml).
-#
-# Why VSLAM is the absolute-pose source here: cuVSLAM computes
-#   map->odom = (its SLAM map->base) * inverse(its OWN odom->base).
-# If this EKF's odom->base drifts away from cuVSLAM's odom pose, the robot's pose
-# in the map is wrong by that difference. So the EKF must follow cuVSLAM's odom
-# pose; every other source contributes velocity only (no competing absolute pose).
-
+### ekf config file ###
 ekf_filter_node:
     ros__parameters:
 
         use_sim_time: false
         frequency: 30.0
         sensor_timeout: 0.1
-        two_d_mode: true            # roll/pitch/z are zeroed; fusing them is pointless
+        two_d_mode: true
         transform_time_offset: 0.0
         transform_timeout: 0.0
-        print_diagnostics: true     # shows rejected/late measurements in /diagnostics
+        print_diagnostics: false
         debug: false
+        debug_out_file: /path/to/debug/file.txt
         publish_tf: true
         publish_acceleration: false
         reset_on_time_jump: false
-        map_frame: map
-        odom_frame: odom
-        base_link_frame: base_footprint
-        world_frame: odom
+        map_frame: map                 
+        odom_frame: odom                
+        base_link_frame: base_footprint  
+        world_frame: odom                
+
+        odom0: utlidar_odom
+
+        odom0_config: [true, true, false,
+                       false, false, true,
+                       true,  true,  false,
+                       false, false, true,
+                       false, false, false] 
 
         #        [x_pos   , y_pos    , z_pos,
         #         roll    , pitch    , yaw,
         #         x_vel   , y_vel    , z_vel,
         #         roll_vel, pitch_vel, yaw_vel,
         #         x_accel , y_accel  , z_accel]
-
-        # --- odom0: cuVSLAM visual-inertial odometry (PRIMARY, absolute pose) ---
-        # header.frame_id = odom, child_frame_id = base_link (VSLAM base_frame).
-        # Same "odom" frame as this filter, so absolute (non-differential) fusion is valid.
-        odom0: /visual_slam/tracking/odometry
-        odom0_config: [true,  true,  false,
-                       false, false, true,
-                       true,  true,  false,
-                       false, false, true,
-                       false, false, false]
         odom0_queue_size: 10
         odom0_nodelay: false
         odom0_differential: false
-        odom0_relative: false
-        # Mahalanobis gate. Loose so normal VSLAM corrections aren't rejected; if VSLAM
-        # loses tracking and its pose jumps, the jump is rejected and the filter coasts
-        # on Unitree odom velocity + IMU until VSLAM is consistent again.
-        odom0_pose_rejection_threshold: 10.0
-        odom0_twist_rejection_threshold: 10.0
+        odom0_relative: true
+        odom0_pose_rejection_threshold: 5.0
+        odom0_twist_rejection_threshold: 5.0
 
-        # --- odom1: Unitree odometry (/utlidar/robot_odom republished by odom_node) ---
-        # VELOCITY ONLY. Its pose lives in Unitree's own odom frame, which drifts
-        # independently of VSLAM's; fusing both poses makes them fight.
-        # NOTE: odom_node does not copy twist.covariance (it is all zeros), so this
-        # source is currently treated as near-perfect. Fill it in odom_node.
-        odom1: /utlidar_odom
+        odom1: /zed/zed_node/odom
+        # ZED visual odometry is the SECONDARY source: fuse VELOCITY ONLY
+        # (vx, vy, vyaw), NOT absolute pose. utlidar_odom (odom0) is the single
+        # trusted absolute-pose source. Two absolute-pose sources fight (they drift
+        # apart); robot_localization's guidance is to fuse velocity from secondary
+        # sources (preferred when they publish a twist, as ZED does) or set
+        # _differential: true if a source only provides pose.
         odom1_config: [false, false, false,
                        false, false, false,
                        true,  true,  false,
@@ -77,45 +55,26 @@ ekf_filter_node:
         odom1_nodelay: false
         odom1_differential: false
         odom1_relative: false
+        odom1_pose_rejection_threshold: 5.0
         odom1_twist_rejection_threshold: 5.0
 
-        # --- imu0: ZED 2i IMU -- yaw rate only ---
-        # Gives high-rate (~200-400 Hz) yaw rate between VSLAM updates. Orientation is
-        # not fused: yaw already comes from VSLAM, and roll/pitch are ignored in 2D mode.
-        # (VSLAM tracking_mode=1 already uses this IMU, so this is a mild double count;
-        # that is normal practice and keeps odom smooth through visual dropouts.)
-        # imu0: /zed/zed_node/imu/data
-        # imu0_config: [false, false, false,
-        #               false, false, false,
-        #               false, false, false,
-        #               false, false, true,
-        #               false, false, false]
-        # imu0_queue_size: 50
-        # imu0_nodelay: false
-        # imu0_differential: false
-        # imu0_relative: false
-        # imu0_remove_gravitational_acceleration: false
-        # imu0_twist_rejection_threshold: 0.8
 
-        # --- WitMotion /imu/data: NOT fused ---
-        # It publishes frame_id 'imu_link', which is not in the URDF, so the EKF cannot
-        # transform it and silently drops every message. It also fused absolute yaw,
-        # which fights VSLAM yaw. To use it (e.g. magnetometer heading for GPS/navsat),
-        # add an imu_link joint to go2.urdf.xacro, then add it as imu1 with yaw_vel only
-        # here, and its absolute yaw in a map-frame EKF / navsat_transform instead.
-
-        imu0: /imu/data
-        imu0_config: [false, false, false,
-                      false, false, false,
-                      false, false, false,
-                      false, false, true,
-                      false, false, false]
+        # imu/data_raw (WitMotion) removed -- no longer used on Thor. The ZED IMU is
+        # now the sole IMU and MUST be numbered imu0: robot_localization loads imuN
+        # sequentially and stops at the first missing index, so a lone imu1 (with no
+        # imu0) would be silently ignored. Removing the old imu0 also drops the only
+        # linear-acceleration input, which clears the startup "X/Y acceleration is
+        # being measured from IMU; velocity control input is disabled" errors.
+        imu0: /zed/zed_node/imu/data
         imu0_queue_size: 50
         imu0_nodelay: false
         imu0_differential: false
         imu0_relative: false
-        imu0_remove_gravitational_acceleration: false
-        imu0_twist_rejection_threshold: 0.8        
+        imu0_remove_gravitational_acceleration: false   # ZED already handles this
+        imu0_pose_rejection_threshold: 0.8
+        imu0_twist_rejection_threshold: 0.8
+        # # x y z  r   p   yaw  vx vy vz  vr  vp  wy   ax ay az
+        imu0_config: [false,false,false,  true,true,false,  false,false,false,  true,true,true,  false,false,false]
 
         use_control: true
         stamped_control: false

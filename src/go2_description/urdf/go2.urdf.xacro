@@ -1379,58 +1379,32 @@
 
   <!-- Remember to uncomment everything below when using ZED  -->
 
-  <xacro:include
+  <!-- <xacro:include
           filename="$(find zed_wrapper)/urdf/zed_macro.urdf.xacro"/>
 
   <xacro:zed_camera name="zed"
                     model="$(arg camera_model)">
 
     <gnss_origin/>
-  </xacro:zed_camera>
+  </xacro:zed_camera> -->
 
-  <!-- ZED is always a child of base_link: base_link -> zed_camera_link (fixed).
-       zed_camera_link is the camera's bottom 1/4" screw hole, so this origin is
-       the point where the camera sits on top of the head.
-       Head_upper is at x=0.285 from base_link; z puts the camera above the head.
-       MEASURE ON THE ROBOT and adjust xyz (and pitch in rpy if the camera is tilted).
-       The ZED wrapper must run with publish_tf:=false / publish_map_tf:=false
-       so it does not also claim zed_camera_link as a child of odom. -->
-  <joint name="zed_mount" type="fixed">
-    <parent link="base_link"/>
-    <child  link="zed_camera_link"/>
-    <origin xyz="0.285 0.0 0.10" rpy="0 0 0"/>
-  </joint>
+  <!-- ZED publishes TF -> base_link (we don't use this) -->
+  <!-- <xacro:if value="$(arg use_zed_localization)">
+    <joint name="zed_mount" type="fixed">
+      <parent link="zed_camera_link"/>
+      <child  link="base_link"/>
+      <origin xyz="0.32 0.0 0.0725" rpy="0 0 0"/>
+    </joint>
+  </xacro:if> -->
 
-  <link
-    name="imu_link">
-    <inertial>
-      <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
-      <mass
-        value="0" />
-      <inertia
-        ixx="0"
-        ixy="0"
-        ixz="0"
-        iyy="0"
-        iyz="0"
-        izz="0" />
-    </inertial>
-  </link>
-  <joint
-    name="imu_joint"
-    type="fixed">
-    <origin
-      xyz="-0.02 0.0 0.16"
-      rpy="0 0 0" />
-    <parent
-      link="base_link" />
-    <child
-      link="imu_link" />
-    <axis
-      xyz="0 0 0" />
-  </joint>
+  <!-- EKF publishes odom, camera is child of base_link -->
+  <!-- <xacro:unless value="$(arg use_zed_localization)">
+    <joint name="zed_mount" type="fixed">
+      <parent link="base_link"/>
+      <child  link="zed_camera_link"/>
+      <origin xyz="0.32 0.0 0.0725" rpy="0 0 0"/>
+    </joint>
+  </xacro:unless> -->
 
 
 </robot>
