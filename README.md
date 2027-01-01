@@ -4,13 +4,24 @@ AMIGO (Autonomous Machine for Inspecting Gas and Operations) is a ROS2 Humble-ba
 
 ## Requirements and Background
 
-This repository contains the software stack for running AMIGO on ROS2 Humble. The current primary camera is a ZED X Mini, but the launch files and URDF can be adapted for Intel RealSense cameras if desired.
+This repository contains the software stack for running AMIGO on ROS2 Humble. The current primary camera is a ZED 2i, but the launch files and URDF can be adapted for Intel RealSense cameras if desired.
+
+This branch implements a frontier exploration approach to quadruped guidance through unknown environments. This approach is preferred for environments with dynamic obstacles and assets and prior maps are inaccurate. In addition, this removes the need for set waypoints and allows real time, instead of passive, closeup anomaly inspection.
+
+2 exploration approaches are tested here: 
+
+Both use similar algorithms for Frontier Definition, Candidate Geometry, and Cost Evaluation.
+
+1. Wavefront Frontier Detection + Minimum Ratio Traveling Salesman Problem (MTRSP) Cost Matrix + bounded-Horizon Dynamic Programming solver
+2. 4 neighbor Breadth-first search 
+
+![AMIGO Org Chart](./docs/OrgChartAMIGO.png)
 
 ### Hardware (current reference build)
 
-- Jetson AGX Orin (JetPack 6.1) or Ubuntu 22.04 x86_64
+- Jetson AGX Orin (JetPack 6.1) or Ubuntu 24.04 x86_64
 - Unitree Go2
-- ZED X Mini (primary camera) or Intel RealSense D435i/D455 (alternate)
+- ZED 2i (primary camera) or Intel RealSense D435i/D455 (alternate)
 - RPLiDAR A3 (or compatible RPLiDAR)
 - GPS receiver (u-blox ZED-F9R tested)
 - Network access for package installs
@@ -22,19 +33,21 @@ This repository contains the software stack for running AMIGO on ROS2 Humble. Th
 - `src/go2_control`: logging, navigation scripts, GPS helpers
 - `src/zed-ros2-wrapper`: ZED ROS2 wrapper (requires ZED SDK)
 - `qtquick_test/qtquick_test-main`: QtQuick monitoring UI
+- `src/frontier_exploration_ros2`: Sourced from ![this repo](https://github.com/mertgulerx/frontier_exploration_ros2#demo-repository)
+- `src/m-explore-ros2`: Sourced from ![this repo](https://github.com/robo-friends/m-explore-ros2)
 
 ## Setup
 
-### Install ROS2 Humble
+### Install ROS2 Jazzy
 
-Follow the official ROS2 Humble install guide for Ubuntu 22.04. For Jetson, ensure JetPack 6.1 is installed first.
+Follow the official ROS2 Jazzy install guide for Ubuntu 24.04. For Jetson, ensure JetPack 6.1 is installed first.
 
 ### Clone the repository
 
 ```bash
 mkdir -p ~/workspaces
 cd ~/workspaces
-git clone --recurse-submodules https://github.com/eppl-erau-db/amigo_ros2.git
+git clone --recurse-submodules -b frontier-nav https://github.com/eppl-erau-db/amigo_ros2.git
 cd amigo_ros2
 git submodule update --init --recursive
 ```
@@ -123,6 +136,22 @@ ros2 launch go2_bringup go2_deploy.launch.py rviz:=true initial_pose:=false
 ```bash
 ros2 run go2_control task_nav_to_pose_test
 ```
+
+4. Test Frontier Navigation with Turtlebot3 using slam_toolbox and NavigateToPose Action.
+
+Inside of ```/opt/ros/jazzy/share/turtlebot3_navigation2/param/waffle.yaml``` Ensure all instances of ```enable_stamped_cmd_vel``` are ```true```.
+
+Each of the following commands will be done in their own terminal.
+```bash 
+ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py use_sim_time:=true
+ros2 launch slam_toolbox online_async_launch.py
+ros2 launch nav2_bringup bringup_launch.py use_sim_time:=true slam:=False use_localization:=False autostart:=true params_file:=/opt/ros/jazzy/share/turtlebot3_navigation2/param/waffle.yaml
+ros2 run rviz2 rviz2 -d ./config/frnt_exp.rviz
+ros2 launch frontier_exploration_ros2 frontier_explorer.launch.py params_file:=./src/frontier_exploration_ros2/config/params.yaml use_sim_time:=true
+```
+
+For future inspection applications, the FollowWaypoints Action will be used to perform tasks.
+In future iterations, AMIGO will create waypoints towards anomalies in its environment.
 
 ## GPS navigation (optional)
 
